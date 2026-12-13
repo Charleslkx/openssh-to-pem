@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+
+# 避免意外提交真实私钥文件
+*.pem
+*.key
+id_rsa*
+id_ecdsa*
+id_ed25519*

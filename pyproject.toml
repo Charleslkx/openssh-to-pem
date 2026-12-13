@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openssh-to-pem"
+version = "0.1.0"
+description = "Convert OpenSSH private keys (RSA, ECDSA, Ed25519, DSA) to PKCS#8 or Traditional PEM format."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+crypto = ["cryptography>=42.0.0"]
+
+[project.scripts]
+openssh-to-pem = "openssh_to_pem.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["openssh_to_pem*"]
