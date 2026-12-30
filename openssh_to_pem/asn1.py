@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from typing import Union
 
 from .errors import UnsupportedFormatError
 
@@ -88,12 +89,7 @@ class DSAPrivateKeyData:
         return self.p.bit_length()
 
 
-ParsedPrivateKey = (
-    RSAPrivateKeyData
-    | ECDSAPrivateKeyData
-    | Ed25519PrivateKeyData
-    | DSAPrivateKeyData
-)
+ParsedPrivateKey = Union[RSAPrivateKeyData, ECDSAPrivateKeyData, Ed25519PrivateKeyData, DSAPrivateKeyData]
 
 
 def _der_length(length: int) -> bytes:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import secrets
-import stat
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -162,7 +161,9 @@ def convert_bytes(
     if opts.decrypt:
         out_pass: str | None = None
     elif opts.output_passphrase is not None:
-        out_pass = opts.output_passphrase if opts.output_passphrase != "" else None
+        if not opts.output_passphrase:
+            raise OpenSSHToPemError("新密码不能为空；如需输出明文 PEM 请使用 --decrypt。")
+        out_pass = opts.output_passphrase
     elif envelope.is_encrypted:
         out_pass = in_pass
     else:
@@ -286,17 +287,16 @@ def write_pem_atomic(path: Path, pem_bytes: bytes, *, force: bool = False) -> No
             handle.write(pem_bytes)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
-        if os.name == "posix":
-            current = stat.S_IMODE(os.stat(path).st_mode)
-            if current != 0o600:
-                os.chmod(path, 0o600)
-    except Exception:
+        if force:
+            os.replace(tmp_path, path)
+        else:
+            # Publish only if no other writer has created the destination.
+            os.link(tmp_path, path)
+    finally:
         try:
             tmp_path.unlink(missing_ok=True)
         except OSError:
             pass
-        raise
 
 
 def convert_file(
@@ -322,6 +322,8 @@ def convert_file(
         effective_force = True
     else:
         dst = Path(output_path) if output_path is not None else default_output_path(src)
+        if dst.exists() and dst.samefile(src):
+            raise OpenSSHToPemError("覆盖输入文件必须使用 --in-place。")
         effective_force = force
 
     write_pem_atomic(dst, result.pem_bytes, force=effective_force)

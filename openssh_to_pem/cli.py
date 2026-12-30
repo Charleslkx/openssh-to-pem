@@ -177,7 +177,7 @@ def _validate_args(args: argparse.Namespace) -> None:
     if args.passphrase_env and args.passphrase_file:
         raise ValueError("--passphrase-env 与 --passphrase-file 不能同时使用。")
     new_pass_count = sum(
-        bool(x) for x in (args.encrypt, args.new_passphrase_env, args.new_passphrase_file)
+        (args.encrypt, args.new_passphrase_env is not None, args.new_passphrase_file is not None)
     )
     if new_pass_count > 1:
         raise ValueError("--encrypt、--new-passphrase-env、--new-passphrase-file 只能三选一。")
@@ -301,7 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             input_pass = _read_secret_from_file(args.passphrase_file, "原私钥密码")
 
         output_pass: str | None = None
-        if args.new_passphrase_env:
+        if args.new_passphrase_env is not None:
             output_pass = _read_secret_from_env(args.new_passphrase_env, "新密码")
         elif args.new_passphrase_file:
             output_pass = _read_secret_from_file(args.new_passphrase_file, "新密码")
@@ -338,19 +338,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stdout.buffer.flush()
             return 0
 
-        failures = 0
+        outputs = []
+        inputs = {src.resolve() for src in files}
+        destinations = set()
         for src in files:
-            try:
-                out_path: Path | None
-                if args.in_place:
-                    out_path = None
-                elif args.output is not None:
-                    out_path = args.output
-                elif args.out_dir is not None:
-                    out_path = default_output_path(src, out_dir=args.out_dir)
-                else:
-                    out_path = None
+            path = src if args.in_place else args.output or default_output_path(src, args.out_dir)
+            target = path.resolve()
+            if target in destinations or (not args.in_place and target in inputs):
+                raise OpenSSHToPemError(f"输出路径与其他输出或输入文件冲突：{path}")
+            destinations.add(target)
+            outputs.append(path)
 
+        failures = 0
+        for src, out_path in zip(files, outputs):
+            try:
                 dst, result = convert_file(
                     src,
                     out_path,
@@ -368,7 +369,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\n已取消。", file=sys.stderr)
         return 130
-    except OpenSSHToPemError as exc:
+    except (OpenSSHToPemError, OSError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
 

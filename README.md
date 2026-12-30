@@ -74,6 +74,8 @@ KEY_PASS="old-pass" NEW_PASS="new-pass" python3 openssh_to_pem.py ~/.ssh/id_ed25
 
 ### 3.3. 批量转换与信息检查
 
+批量转换前会检查路径冲突。多个输入指向同一输出，或输出会覆盖输入时，整批停止，`--force` 也不会跳过检查。原地转换需显式使用 `--in-place`。指定的新密码为空时停止转换。
+
 ```bash
 # 扫描目录中的 OpenSSH 私钥（自动跳过 .pub、known_hosts、config 等非私钥文件）
 python3 openssh_to_pem.py ~/.ssh --out-dir ./exported_pem

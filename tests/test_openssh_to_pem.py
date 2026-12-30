@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from openssh_to_pem import (
     AlreadyPemError,
@@ -27,6 +28,7 @@ from openssh_to_pem import (
     inspect_file,
 )
 from openssh_to_pem.cli import main as cli_main
+from openssh_to_pem.converter import write_pem_atomic
 
 HAS_SSH_KEYGEN = shutil.which("ssh-keygen") is not None
 HAS_OPENSSL = shutil.which("openssl") is not None
@@ -347,6 +349,37 @@ class TestSafetyAndCLI(unittest.TestCase):
 
     def tearDown(self) -> None:
         self._tmpdir.cleanup()
+
+    def test_concurrent_destination_is_preserved(self) -> None:
+        dst = self.tmp / "key.pem"
+        with patch("os.fsync", side_effect=lambda fd: dst.write_bytes(b"other writer")):
+            with self.assertRaises(FileExistsError):
+                write_pem_atomic(dst, b"new")
+        self.assertEqual(dst.read_bytes(), b"other writer")
+        self.assertEqual(list(self.tmp.iterdir()), [dst])
+
+    def test_empty_output_password_never_writes_plaintext(self) -> None:
+        src, _ = _gen_openssh_key(self.tmp, "key", "ed25519", passphrase="secret")
+        original = src.read_bytes()
+        with self.assertRaises(OpenSSHToPemError):
+            convert_file(src, options=ConversionOptions(input_passphrase="secret",
+                                                       output_passphrase=""), in_place=True)
+        self.assertEqual(src.read_bytes(), original)
+
+    def test_batch_force_refuses_colliding_outputs(self) -> None:
+        for name in ("first", "second"):
+            (self.tmp / name).mkdir()
+            _gen_openssh_key(self.tmp / name, "key", "ed25519")
+        out = self.tmp / "out"
+        self.assertNotEqual(cli_main([str(self.tmp), "-r", "--out-dir", str(out), "-f", "-q"]), 0)
+        self.assertFalse((out / "key.pem").exists())
+
+    def test_force_cannot_overwrite_an_input(self) -> None:
+        src, _ = _gen_openssh_key(self.tmp, "key", "ed25519")
+        other, _ = _gen_openssh_key(self.tmp, "key.pem", "ed25519")
+        original = other.read_bytes()
+        self.assertNotEqual(cli_main([str(src), str(other), "-f", "-q"]), 0)
+        self.assertEqual(other.read_bytes(), original)
 
     def test_overwrite_protection_and_force_and_in_place(self) -> None:
         src, pub = _gen_openssh_key(self.tmp, "id_ed25519", "ed25519")
